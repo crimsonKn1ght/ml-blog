@@ -1,5 +1,7 @@
-/* Night sky behind every page. The still stars are painted once to an
-   off-screen canvas, so each frame only redraws the few that move. */
+/* Night sky behind every page. The still stars are painted once to
+   off-screen canvases, so each frame only redraws the few that twinkle.
+   The Milky Way stays put while the stars drift a little as the page
+   scrolls, which gives the sky some depth. */
 (function () {
   'use strict';
 
@@ -10,8 +12,10 @@
   if (!ctx) return;
   document.body.prepend(canvas);
 
-  var still = document.createElement('canvas');
-  var stillCtx = still.getContext('2d');
+  var far = document.createElement('canvas');
+  var farCtx = far.getContext('2d');
+  var near = document.createElement('canvas');
+  var nearCtx = near.getContext('2d');
   var reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   /* Rough star colours from hot (blue) to cool (orange). White is listed
      more than once so that most stars stay neutral. */
@@ -36,13 +40,14 @@
     var i, x, y, colour, area = width * height;
     seed = 1987;
     twinklers = [];
-    stillCtx.clearRect(0, 0, width, height);
+    farCtx.clearRect(0, 0, width, height);
+    nearCtx.clearRect(0, 0, width, height);
 
     /* Milky Way: many very faint stars scattered around a diagonal. */
     for (i = 0; i < area / 900; i++) {
       var t = random();
       var spread = (random() + random() + random() - 1.5) * height * 0.22;
-      dot(stillCtx, t * width, height * (0.9 - 0.8 * t) + spread, random() * 0.6 + 0.2, '200,210,255', random() * 0.28 + 0.05);
+      dot(farCtx, t * width, height * (0.9 - 0.8 * t) + spread, random() * 0.6 + 0.2, '200,210,255', random() * 0.28 + 0.05);
     }
 
     for (i = 0; i < area / 3200; i++) {
@@ -53,18 +58,25 @@
       if (random() < 0.12) {
         twinklers.push({ x: x, y: y, r: size + 0.2, c: colour, phase: random() * 6.28, speed: 0.6 + random() * 1.4 });
       } else {
-        dot(stillCtx, x, y, size, colour, 0.25 + random() * 0.55);
+        dot(nearCtx, x, y, size, colour, 0.25 + random() * 0.55);
       }
     }
   }
 
   function draw(time) {
+    /* Stars slide up slowly with the page and wrap round, the twinkling
+       ones a little faster as if they were nearer. */
+    var scrolled = reduceMotion.matches ? 0 : window.scrollY;
+    var shift = (scrolled * 0.05) % height;
     ctx.clearRect(0, 0, width, height);
-    ctx.drawImage(still, 0, 0, width, height);
+    ctx.drawImage(far, 0, 0, width, height);
+    ctx.drawImage(near, 0, -shift, width, height);
+    ctx.drawImage(near, 0, height - shift, width, height);
     twinklers.forEach(function (s) {
       var glow = 0.55 + 0.4 * Math.sin(s.phase + time / 1000 * s.speed);
-      dot(ctx, s.x, s.y, s.r, s.c, glow);
-      if (s.r > 1.3) dot(ctx, s.x, s.y, s.r * 3, s.c, glow * 0.1);
+      var y = (((s.y - scrolled * 0.09) % height) + height) % height;
+      dot(ctx, s.x, y, s.r, s.c, glow);
+      if (s.r > 1.3) dot(ctx, s.x, y, s.r * 3, s.c, glow * 0.1);
     });
     if (meteor) drawMeteor(time);
     else if (!reduceMotion.matches && time > nextMeteor) {
@@ -115,14 +127,15 @@
     if (w === width && h <= height) return;
     width = w;
     height = h;
-    [canvas, still].forEach(function (c) {
+    [canvas, far, near].forEach(function (c) {
       c.width = w * ratio;
       c.height = h * ratio;
     });
     canvas.style.width = w + 'px';
     canvas.style.height = h + 'px';
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-    stillCtx.setTransform(ratio, 0, 0, ratio, 0, 0);
+    farCtx.setTransform(ratio, 0, 0, ratio, 0, 0);
+    nearCtx.setTransform(ratio, 0, 0, ratio, 0, 0);
     paintStill();
     start();
   }
