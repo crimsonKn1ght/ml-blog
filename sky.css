@@ -1,0 +1,28 @@
+/* Shared night sky. The colour sits on <html> and the body stays clear,
+   so the canvas drawn by sky.js shows between the two. */
+html {
+  color-scheme: dark;
+  background:
+    radial-gradient(ellipse 70% 50% at 80% 10%, rgba(88, 70, 160, 0.22), transparent 70%),
+    radial-gradient(ellipse 60% 45% at 10% 85%, rgba(40, 100, 160, 0.18), transparent 70%),
+    #070b18 !important;
+  background-attachment: fixed !important;
+  min-height: 100%;
+}
+
+body,
+#wrapper {
+  background: transparent !important;
+}
+
+#sky {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+
+@media print {
+  #sky { display: none; }
+}
