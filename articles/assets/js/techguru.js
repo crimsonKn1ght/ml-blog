@@ -1,90 +1,9 @@
 /* ============================================================
-   TechGuru — Particle Network + Typing Animation
+   TechGuru — Typing animation and page effects
    ============================================================ */
 
 (function () {
   'use strict';
-
-  /* ── 1. Particle Network Canvas ── */
-  function initParticles() {
-    const canvas = document.getElementById('particles-canvas');
-    if (!canvas) return;
-
-    const ctx = canvas.getContext('2d');
-    let W = canvas.width  = window.innerWidth;
-    let H = canvas.height = window.innerHeight;
-
-    const PARTICLE_COUNT = Math.min(80, Math.floor((W * H) / 18000));
-    const MAX_DIST = 130;
-    const CYAN = '0, 212, 255';
-    const VIOLET = '124, 58, 237';
-
-    const particles = [];
-
-    function rand(min, max) { return Math.random() * (max - min) + min; }
-
-    class Particle {
-      constructor() { this.reset(); }
-      reset() {
-        this.x  = rand(0, W);
-        this.y  = rand(0, H);
-        this.vx = rand(-0.3, 0.3);
-        this.vy = rand(-0.3, 0.3);
-        this.r  = rand(1.5, 3);
-        this.alpha = rand(0.3, 0.7);
-        this.color = Math.random() > 0.6 ? VIOLET : CYAN;
-      }
-      update() {
-        this.x += this.vx;
-        this.y += this.vy;
-        if (this.x < 0 || this.x > W) this.vx *= -1;
-        if (this.y < 0 || this.y > H) this.vy *= -1;
-      }
-      draw() {
-        ctx.beginPath();
-        ctx.arc(this.x, this.y, this.r, 0, Math.PI * 2);
-        ctx.fillStyle = `rgba(${this.color}, ${this.alpha})`;
-        ctx.fill();
-      }
-    }
-
-    for (let i = 0; i < PARTICLE_COUNT; i++) {
-      particles.push(new Particle());
-    }
-
-    function drawLines() {
-      for (let i = 0; i < particles.length; i++) {
-        for (let j = i + 1; j < particles.length; j++) {
-          const dx = particles[i].x - particles[j].x;
-          const dy = particles[i].y - particles[j].y;
-          const dist = Math.sqrt(dx * dx + dy * dy);
-          if (dist < MAX_DIST) {
-            const alpha = (1 - dist / MAX_DIST) * 0.25;
-            ctx.beginPath();
-            ctx.moveTo(particles[i].x, particles[i].y);
-            ctx.lineTo(particles[j].x, particles[j].y);
-            ctx.strokeStyle = `rgba(${CYAN}, ${alpha})`;
-            ctx.lineWidth = 0.8;
-            ctx.stroke();
-          }
-        }
-      }
-    }
-
-    function loop() {
-      ctx.clearRect(0, 0, W, H);
-      particles.forEach(p => { p.update(); p.draw(); });
-      drawLines();
-      requestAnimationFrame(loop);
-    }
-
-    loop();
-
-    window.addEventListener('resize', () => {
-      W = canvas.width  = window.innerWidth;
-      H = canvas.height = window.innerHeight;
-    });
-  }
 
   /* ── 2. Typing Animation for Sidebar Name ── */
   function initTyping() {
@@ -232,7 +151,6 @@
 
   /* ── Bootstrap ── */
   function init() {
-    initParticles();
     initTyping();
     initFadeIn();
     initCardGlow();
