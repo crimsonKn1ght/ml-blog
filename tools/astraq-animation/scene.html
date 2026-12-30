@@ -1,0 +1,331 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>AstraQ-VL walkthrough, animation source</title>
+<meta name="robots" content="noindex">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;600&family=Newsreader:opsz,wght@6..72,500&display=block">
+<style>html,body{margin:0;background:#070b18}canvas{display:block}</style>
+</head>
+<body>
+<canvas id="scene"></canvas>
+<script>
+/* Source of the AstraQ-VL clip on the homepage. render.js calls draw(t) once
+   per frame; opened in a browser it simply plays. Add ?tall for the phone cut.
+
+   The 256 points are the 16 x 16 patches that ViT-L/14 makes from a
+   224 x 224 image, and the same points are carried through every stage. */
+var tall = location.search.indexOf('tall') > -1;
+var W = tall ? 720 : 1280, H = tall ? 900 : 720;
+var LENGTH = 18;
+var canvas = document.getElementById('scene');
+canvas.width = W;
+canvas.height = H;
+var ctx = canvas.getContext('2d');
+
+var CX = W / 2, CY = tall ? 345 : 275, S = tall ? 540 : 440;
+var GOLD = [232, 194, 122], BLUE = [159, 176, 255], INK = '#e8ecf7', MUTED = '#9aa5c0';
+var N = 256, SIDE = 16;
+
+var seed = 1987;
+function random() {
+  seed = (seed * 16807) % 2147483647;
+  return (seed - 1) / 2147483646;
+}
+function gauss() { return (random() + random() + random() + random() - 2) / 1.2; }
+function clamp(v) { return Math.max(0, Math.min(1, v)); }
+function ease(v) { v = clamp(v); return v * v * (3 - 2 * v); }
+function mix(a, b, k) { return a + (b - a) * k; }
+function mixColour(a, b, k) { return [mix(a[0], b[0], k), mix(a[1], b[1], k), mix(a[2], b[2], k)]; }
+function rgba(c, a) { return 'rgba(' + c.map(Math.round).join(',') + ',' + a + ')'; }
+/* Rises over [from, from+fade] and falls over [to-fade, to]. */
+function window_(t, from, to, fade) { return ease((t - from) / fade) * ease((to - t) / fade); }
+
+/* ---- The galaxy, drawn from scratch ---- */
+var G = 640;
+var galaxy = document.createElement('canvas');
+galaxy.width = galaxy.height = G;
+(function () {
+  var g = galaxy.getContext('2d');
+  g.fillStyle = '#0b1127';
+  g.fillRect(0, 0, G, G);
+  function blob(x, y, r, c, a) {
+    var grad = g.createRadialGradient(x, y, 0, x, y, r);
+    grad.addColorStop(0, rgba(c, a));
+    grad.addColorStop(1, rgba(c, 0));
+    g.fillStyle = grad;
+    g.fillRect(x - r, y - r, r * 2, r * 2);
+  }
+  /* Disc coordinates to a tilted, rotated view. */
+  function place(r, angle) {
+    var x = r * Math.cos(angle), y = r * Math.sin(angle) * 0.62, tilt = -0.5;
+    return [G / 2 + x * Math.cos(tilt) - y * Math.sin(tilt), G / 2 + x * Math.sin(tilt) + y * Math.cos(tilt)];
+  }
+  function arm(k, r) { return k * Math.PI + Math.log(r / 26) * 2.15; }
+  var i, p, r;
+  for (i = 0; i < 260; i++) {
+    g.fillStyle = 'rgba(220,228,255,' + (0.15 + random() * 0.6) + ')';
+    r = random() < 0.06 ? 1.8 : 0.8;
+    g.beginPath();
+    g.arc(random() * G, random() * G, r, 0, 7);
+    g.fill();
+  }
+  /* Fill more of the frame; the field stars above stay as they are. */
+  g.translate(G / 2, G / 2);
+  g.scale(1.28, 1.28);
+  g.translate(-G / 2, -G / 2);
+  g.globalCompositeOperation = 'lighter';
+  for (i = 0; i < 900; i++) {
+    r = 24 + Math.pow(random(), 0.8) * 250;
+    p = place(r, arm(i % 2, r) + gauss() * 0.42);
+    blob(p[0], p[1], 14 + random() * 26, mixColour([255, 205, 150], [95, 135, 255], clamp(r / 170)), 0.05 * (1 - r / 330));
+  }
+  for (i = 0; i < 15000; i++) {
+    r = 12 + Math.pow(random(), 0.75) * 270;
+    p = place(r, arm(i % 2, r) + gauss() * (0.34 + 14 / r));
+    g.fillStyle = rgba(mixColour([255, 215, 165], [165, 195, 255], clamp(r / 150)), (0.2 + random() * 0.6) * (1 - r / 310));
+    r = random() < 0.03 ? 1.5 : 0.65;
+    g.fillRect(p[0], p[1], r * 1.6, r * 1.6);
+  }
+  for (i = 0; i < 60; i++) {
+    r = 70 + random() * 170;
+    p = place(r, arm(i % 2, r) + gauss() * 0.14);
+    blob(p[0], p[1], 5 + random() * 8, [255, 110, 150], 0.4);
+  }
+  g.globalCompositeOperation = 'source-over';
+  /* Dust lanes along the inside of each arm. */
+  for (i = 0; i < 500; i++) {
+    r = 34 + random() * 190;
+    p = place(r, arm(i % 2, r) + 0.42 + gauss() * 0.1);
+    blob(p[0], p[1], 6 + random() * 9, [12, 6, 10], 0.13);
+  }
+  g.globalCompositeOperation = 'lighter';
+  blob(G / 2, G / 2, 130, [255, 190, 120], 0.45);
+  blob(G / 2, G / 2, 52, [255, 225, 180], 0.85);
+  blob(G / 2, G / 2, 18, [255, 250, 235], 1);
+})();
+
+/* ---- The 256 points ---- */
+var pixels = (function () {
+  var small = document.createElement('canvas');
+  small.width = small.height = SIDE;
+  var c = small.getContext('2d');
+  c.imageSmoothingQuality = 'high';
+  c.drawImage(galaxy, 0, 0, SIDE, SIDE);
+  return c.getImageData(0, 0, SIDE, SIDE).data;
+})();
+var IMAGE = S * 0.92, TILE = IMAGE / SIDE;
+var layers = [8, 10, 8];
+function node(layer, k) {
+  var span = tall ? 0.52 : 0.8;
+  return { x: CX + (layer - 1) * (tall ? 235 : 330), y: CY + ((k + 0.5) / layers[layer] - 0.5) * S * (layer === 1 ? 0.92 : span) };
+}
+var points = [];
+for (var n = 0; n < N; n++) {
+  var colour = [pixels[n * 4], pixels[n * 4 + 1], pixels[n * 4 + 2]];
+  points.push({
+    i: n, col: n % SIDE, row: Math.floor(n / SIDE), delay: random(), offset: random(),
+    colour: mixColour(colour, [190, 205, 255], 0.55),
+    route: [Math.floor(random() * 8), Math.floor(random() * 10), Math.floor(random() * 8)]
+  });
+}
+
+/* Where each point sits in each stage. */
+function asImage(p) {
+  return { x: CX + (p.col + 0.5) * TILE - IMAGE / 2, y: CY + (p.row + 0.5) * TILE - IMAGE / 2, r: 3, c: p.colour, a: 1, tile: 1 };
+}
+function asSphere(p, t) {
+  var y = 1 - 2 * (p.i + 0.5) / N, ring = Math.sqrt(1 - y * y), angle = p.i * 2.39996 + t * 0.7;
+  var z = Math.sin(angle) * ring, R = S * 0.4;
+  return { x: CX + Math.cos(angle) * ring * R, y: CY + y * R * 0.96 - z * 26, r: 2.6 + z * 1.5, c: mixColour(p.colour, BLUE, 0.65), a: 0.62 + z * 0.36, tile: 0 };
+}
+function asFlow(p, t) {
+  var u = (t * 0.42 + p.offset) % 1 * 2, from = Math.min(Math.floor(u), 1), k = u - from;
+  var a = node(from, p.route[from]), b = node(from + 1, p.route[from + 1]);
+  return { x: mix(a.x, b.x, k), y: mix(a.y, b.y, k), r: 2.7, c: mixColour(BLUE, GOLD, u / 2), a: 0.95 * clamp(u * 6) * clamp((2 - u) * 6), tile: 0 };
+}
+var QW = tall ? 640 : 800, TOP = CY - S * (tall ? 0.42 : 0.44), GAP = 7.4;
+function asTokens(p) {
+  return { x: CX - QW / 2 + 6 + (p.i % 32) * GAP, y: TOP + 6 + Math.floor(p.i / 32) * GAP, r: 2.5, c: GOLD, a: 0.95, tile: 0 };
+}
+var stages = [asImage, asSphere, asFlow, asTokens, asImage];
+var moves = [2.6, 6.2, 9.5, 16.2];
+var MOVE = 1.7;
+
+function where(p, t) {
+  var at = 0, k = 0;
+  for (var m = 0; m < moves.length; m++) {
+    if (t < moves[m]) break;
+    at = m;
+    k = ease((t - moves[m] - p.delay * 0.55) / (MOVE - 0.55));
+    if (m < moves.length - 1 && t >= moves[m + 1]) continue;
+    break;
+  }
+  if (t < moves[0]) return asImage(p, t);
+  var a = stages[at](p, t), b = stages[at + 1](p, t);
+  /* A small arc keeps the points from travelling in straight lines. */
+  var bend = Math.sin(k * Math.PI) * 34 * (p.offset - 0.5);
+  return { x: mix(a.x, b.x, k), y: mix(a.y, b.y, k) + bend, r: mix(a.r, b.r, k), c: mixColour(a.c, b.c, k), a: mix(a.a, b.a, k), tile: mix(a.tile, b.tile, k) };
+}
+
+/* ---- Drawing ---- */
+var backdrop = [];
+for (n = 0; n < 230; n++) backdrop.push([random() * W, random() * H, random() * 1.1 + 0.3, random() * 0.5 + 0.12, Math.floor(random() * 3) + 1]);
+
+function text(s, x, y, font, colour, align) {
+  ctx.font = font;
+  ctx.fillStyle = colour;
+  ctx.textAlign = align || 'left';
+  ctx.fillText(s, x, y);
+}
+function box(x, y, w, h, r) { ctx.beginPath(); ctx.roundRect(x, y, w, h, r); }
+
+function drawPoint(p, t) {
+  var q = where(p, t);
+  if (q.tile > 0.02) {
+    /* While part of the picture, a point is its own square of the galaxy. */
+    var size = mix(6, TILE, q.tile), gap = ease((t - 1.3) / 0.9) * (t < 16 ? 2.4 : 0) + (t > 16 ? 2.4 * (1 - ease((t - 17.2) / 0.7)) : 0);
+    var piece = G / SIDE, half = (size - Math.min(gap, size / 3)) / 2;
+    ctx.globalAlpha = q.tile;
+    ctx.drawImage(galaxy, p.col * piece, p.row * piece, piece, piece, q.x - half, q.y - half, half * 2 + (gap < 0.05 ? 0.6 : 0), half * 2 + (gap < 0.05 ? 0.6 : 0));
+    ctx.globalAlpha = 1;
+  }
+  if (q.tile < 0.98) {
+    var alpha = q.a * (1 - q.tile);
+    ctx.fillStyle = rgba(q.c, alpha * 0.16);
+    ctx.beginPath(); ctx.arc(q.x, q.y, q.r * 2.7, 0, 7); ctx.fill();
+    ctx.fillStyle = rgba(q.c, alpha);
+    ctx.beginPath(); ctx.arc(q.x, q.y, q.r, 0, 7); ctx.fill();
+  }
+}
+
+function drawLens(t) {
+  var a = window_(t, 3.2, 7.2, 0.8);
+  if (!a) return;
+  ctx.lineWidth = 1.2;
+  [0.47, 0.53].forEach(function (r, i) {
+    ctx.strokeStyle = rgba(BLUE, a * (0.5 - i * 0.25));
+    ctx.beginPath();
+    ctx.ellipse(CX, CY, S * r, S * r * 0.3, -0.28 + i * 0.5, 0, Math.PI * 2);
+    ctx.stroke();
+  });
+}
+
+function drawNetwork(t) {
+  var a = window_(t, 6.7, 10.6, 0.9);
+  if (!a) return;
+  ctx.lineWidth = 1;
+  for (var l = 0; l < 2; l++) {
+    ctx.strokeStyle = rgba(mixColour(BLUE, GOLD, l * 0.8), a * 0.13);
+    for (var i = 0; i < layers[l]; i++) for (var j = 0; j < layers[l + 1]; j++) {
+      var p = node(l, i), q = node(l + 1, j);
+      ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(q.x, q.y); ctx.stroke();
+    }
+  }
+  for (l = 0; l < 3; l++) for (i = 0; i < layers[l]; i++) {
+    p = node(l, i);
+    ctx.fillStyle = '#070b18';
+    ctx.strokeStyle = rgba(mixColour(BLUE, GOLD, l / 2), a);
+    ctx.lineWidth = 1.8;
+    ctx.beginPath(); ctx.arc(p.x, p.y, 8, 0, 7); ctx.globalAlpha = a; ctx.fill(); ctx.globalAlpha = 1; ctx.stroke();
+  }
+}
+
+var QUESTION = 'What kind of object is this?', ANSWER = 'This is a spiral galaxy.';
+function drawLanguageModel(t) {
+  var a = window_(t, 10.4, 16.9, 0.7);
+  if (!a) return;
+  ctx.globalAlpha = a;
+  var left = CX - QW / 2, blockH = 7 * GAP + 12, askX = left + 32 * GAP + 22, askW = left + QW - askX;
+  ctx.lineWidth = 1.4;
+  ctx.fillStyle = 'rgba(159,176,255,.1)';
+  ctx.strokeStyle = 'rgba(159,176,255,.45)';
+  box(askX, TOP - 2, askW, blockH, 8); ctx.fill(); ctx.stroke();
+  text(QUESTION, askX + askW / 2, TOP + blockH / 2 + 6, '500 ' + (tall ? 25 : 28) + 'px "DM Sans"', INK, 'center');
+
+  /* Frozen layers in blue, the LoRA adapters beside them in gold. A pulse
+     runs down while the answer is being written. */
+  var rows = 6, y0 = TOP + blockH + 34, step = tall ? 34 : 27, high = tall ? 20 : 16;
+  for (var i = 0; i < rows; i++) {
+    var beat = t > 11.6 && t < 15 ? Math.pow(Math.max(0, Math.cos((t * 1.1 - i / rows) * Math.PI * 2)), 6) : 0;
+    ctx.fillStyle = rgba(BLUE, 0.13 + beat * 0.22);
+    box(left, y0 + i * step, QW - 74, high, 5); ctx.fill();
+    ctx.fillStyle = rgba(GOLD, 0.5 + beat * 0.5);
+    box(left + QW - 62, y0 + i * step, 62, high, 5); ctx.fill();
+  }
+
+  var ay = y0 + rows * step + 24, ah = tall ? 84 : 72, count = Math.floor(clamp((t - 12.6) / 1.9) * ANSWER.length);
+  var shown = ease((t - 12.1) / 0.5);
+  ctx.globalAlpha = a * shown;
+  ctx.fillStyle = 'rgba(232,194,122,.09)';
+  ctx.strokeStyle = 'rgba(232,194,122,.6)';
+  box(left, ay, QW, ah, 10); ctx.fill(); ctx.stroke();
+  var font = '500 ' + (tall ? 38 : 36) + 'px Newsreader', written = ANSWER.slice(0, count);
+  text(written, left + 26, ay + ah / 2 + 12, font, INK);
+  if (count < ANSWER.length || Math.floor(t * 2) % 2) {
+    ctx.fillStyle = rgba(GOLD, 1);
+    ctx.fillRect(left + 30 + ctx.measureText(written).width, ay + ah / 2 - 17, 3, 34);
+  }
+  ctx.globalAlpha = 1;
+}
+
+var captions = [
+  { from: 0, to: 3.1, title: 'Astronomy image', line: 'A 224 × 224 picture, cut into 256 patches', tag: 'INPUT', colour: BLUE },
+  { from: 3.1, to: 6.8, title: 'CLIP ViT-L/14', line: 'Turns every patch into a visual feature', tag: 'FROZEN', colour: BLUE },
+  { from: 6.8, to: 10.2, title: 'MLP connector', line: 'Translates features for the language model', tag: 'TRAINED', colour: GOLD },
+  { from: 10.2, to: 12.6, title: 'Qwen2.5-1.5B with LoRA', line: 'Reads the image and the question together', tag: 'BASE FROZEN, LORA TRAINED', colour: GOLD },
+  { from: 12.6, to: 16.8, title: 'Text output', line: 'Answers in plain language', tag: 'EXAMPLE ANSWER', colour: GOLD },
+  { from: 16.8, to: LENGTH + 3.1, title: 'Astronomy image', line: 'A 224 × 224 picture, cut into 256 patches', tag: 'INPUT', colour: BLUE }
+];
+function drawCaption(t) {
+  var y = tall ? 712 : 584;
+  captions.forEach(function (c, i) {
+    /* The first caption is already up when the loop starts again. */
+    var a = (i === 0 ? 1 : ease((t - c.from) / 0.4)) * ease((c.to - t) / 0.35);
+    if (t < c.from || t > c.to || !a) return;
+    ctx.globalAlpha = a;
+    text(c.tag, CX, y - 44, '500 ' + (tall ? 23 : 21) + 'px "DM Mono"', rgba(c.colour, 1), 'center');
+    text(c.title, CX, y + 8, '500 ' + (tall ? 50 : 48) + 'px Newsreader', INK, 'center');
+    text(c.line, CX, y + (tall ? 56 : 50), '400 ' + (tall ? 29 : 27) + 'px "DM Sans"', MUTED, 'center');
+    ctx.globalAlpha = 1;
+  });
+  /* Progress, as five stars on a line. */
+  var py = H - (tall ? 62 : 38), gap = tall ? 58 : 64, at = 0;
+  captions.forEach(function (c, i) { if (t >= c.from) at = i % 5; });
+  ctx.strokeStyle = 'rgba(154,165,192,.35)';
+  ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(CX - gap * 2, py); ctx.lineTo(CX + gap * 2, py); ctx.stroke();
+  for (var i = 0; i < 5; i++) {
+    var x = CX + (i - 2) * gap;
+    ctx.fillStyle = i === at ? rgba(GOLD, 1) : '#3a4566';
+    ctx.beginPath(); ctx.arc(x, py, i === at ? 5.5 : 4, 0, 7); ctx.fill();
+    if (i === at) { ctx.fillStyle = rgba(GOLD, 0.2); ctx.beginPath(); ctx.arc(x, py, 12, 0, 7); ctx.fill(); }
+  }
+}
+
+function draw(t) {
+  ctx.fillStyle = '#070b18';
+  ctx.fillRect(0, 0, W, H);
+  backdrop.forEach(function (s) {
+    /* Whole turns per loop, so the twinkling joins up at the ends. */
+    ctx.fillStyle = 'rgba(205,215,255,' + s[3] * (0.75 + 0.25 * Math.sin(t / LENGTH * Math.PI * 2 * s[4] * 3 + s[0])) + ')';
+    ctx.beginPath(); ctx.arc(s[0], s[1], s[2], 0, 7); ctx.fill();
+  });
+  drawLens(t);
+  drawNetwork(t);
+  drawLanguageModel(t);
+  points.forEach(function (p) { drawPoint(p, t); });
+  drawCaption(t);
+}
+
+window.ready = Promise.all(['500 48px Newsreader', '400 27px "DM Sans"', '500 27px "DM Sans"', '500 21px "DM Mono"'].map(function (f) {
+  return document.fonts.load(f);
+}));
+if (location.search.indexOf('render') < 0) {
+  window.ready.then(function () {
+    (function play(ms) { draw(ms / 1000 % LENGTH); requestAnimationFrame(play); })(0);
+  });
+}
+</script>
+</body>
+</html>
